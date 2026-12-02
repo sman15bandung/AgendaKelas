@@ -816,7 +816,7 @@ function svgBarChart(items, opts){
 function computeStatus(entry){
   if(entry.tidakHadir){
     return entry.adaTugas
-      ? {label:'Tidak Hadir — Ada Tugas', cls:'neutral'}
+      ? {label:'Tidak Hadir — Ada Tugas', cls:'warn'}
       : {label:'Tidak Hadir — Tidak Ada Tugas', cls:'danger'};
   }
   const jd = getEffectiveJadwal(entry.jadwalId);
@@ -2257,7 +2257,7 @@ function renderLaporan(){
       const pctKehadiran = expected>0 ? Math.round((d.hadir/expected)*100) : 0;
       const pctKeluarTepat = d.keluarTercatat>0 ? Math.round(((d.keluarTercatat-d.keluarCepat)/d.keluarTercatat)*100) : 0;
       const belumInput = Math.max(0, expected - d.total);
-      const pctTerlaksana = expected>0 ? Math.round(((d.hadir+d.tugasAda)/expected)*100) : 0;
+      const pctTerlaksana = pctKehadiran; /* guru tidak hadir (walau ada tugas) TIDAK dihitung terlaksana */
       const kesimpulanMapel = buildKesimpulan(pctKehadiran, pctKeluarTepat, belumInput, {tugasAda:d.tugasAda, tugasTidak:d.tugasTidak, pctTerlaksana});
       return `
       <div class="slot-card" style="margin-top:14px;">
@@ -2267,7 +2267,7 @@ function renderLaporan(){
         </div>
         ${svgBarChart([
           {label:'Keluar Cepat', value:d.keluarCepat, color:'var(--cepat)'},
-          {label:'Absen+Tugas', value:d.tugasAda, color:'var(--neutral)'},
+          {label:'Absen+Tugas', value:d.tugasAda, color:'var(--warn)'},
           {label:'Absen Tanpa Tugas', value:d.tugasTidak, color:'var(--danger)'},
         ])}
         <div class="entry-meta" style="background:var(--paper-dark);padding:10px 12px;border-radius:8px;margin-top:10px;font-family:'Inter';font-size:13px;color:var(--ink);line-height:1.6;">
@@ -2302,7 +2302,7 @@ function renderLaporan(){
         </div>
         <div class="stat-grid">
           <div class="stat-card"><div class="num" style="color:var(--cepat);">${d.keluarCepat}</div><div class="lbl">Keluar Cepat</div></div>
-          <div class="stat-card"><div class="num" style="color:var(--neutral);">${d.tugasAda}</div><div class="lbl">Absen+Tugas</div></div>
+          <div class="stat-card"><div class="num" style="color:var(--warn);">${d.tugasAda}</div><div class="lbl">Absen+Tugas</div></div>
           <div class="stat-card"><div class="num" style="color:var(--danger);">${d.tugasTidak}</div><div class="lbl">Absen Tanpa Tugas</div></div>
         </div>
         <div style="margin-top:8px;">
@@ -3322,7 +3322,7 @@ function doCetakLaporanMapel(){
 
   const totalTugasAda = rows.filter(r=>r.entry && r.entry.tidakHadir && r.entry.adaTugas).length;
   const totalTugasTidak = totalTidakHadir - totalTugasAda;
-  const pctTerlaksana = totalExpected>0 ? Math.round(((totalHadir+totalTugasAda)/totalExpected)*100) : 0;
+  const pctTerlaksana = pctKehadiran; /* guru tidak hadir (walau ada tugas) TIDAK dihitung terlaksana */
   const kesimpulan = buildKesimpulan(pctKehadiran, pctKeluarTepat, totalBelumInput, {tugasAda:totalTugasAda, tugasTidak:totalTugasTidak, pctTerlaksana});
 
   const html = buildPrintHtml({
@@ -3346,12 +3346,12 @@ function buildKesimpulan(pctKehadiran, pctKeluarTepat, belumInput, info){
   const tugasAda = info.tugasAda||0, tugasTidak = info.tugasTidak||0;
   const pctT = (info.pctTerlaksana!=null) ? info.pctTerlaksana : pctKehadiran;
   let bag1, bag3;
-  if(pctT>=90) bag1='sangat baik, hampir seluruh sesi pembelajaran tetap berjalan sesuai jadwal';
-  else if(pctT>=75) bag1='cukup baik, meskipun masih ada beberapa sesi yang kosong tanpa kegiatan belajar';
-  else bag1='perlu menjadi perhatian karena cukup banyak sesi yang kosong tanpa kegiatan belajar';
+  if(pctT>=90) bag1='sangat baik, hampir seluruh sesi pembelajaran berlangsung dengan kehadiran guru';
+  else if(pctT>=75) bag1='cukup baik, namun masih ada sesi yang berlangsung tanpa kehadiran guru sehingga kesempatan belajar siswa berkurang';
+  else bag1='perlu menjadi perhatian karena cukup banyak sesi yang berlangsung tanpa kehadiran guru sehingga kesempatan belajar siswa berkurang secara signifikan';
   let tugasTxt = '';
-  if(tugasAda>0) tugasTxt += ` Pada ${tugasAda} sesi ketika guru berhalangan hadir, guru tetap memberikan tugas kepada siswa; hal ini menunjukkan guru tetap menjalankan tanggung jawab mengajarnya sehingga kegiatan belajar siswa tetap berlangsung.`;
-  if(tugasTidak>0) tugasTxt += ` Adapun ${tugasTidak} sesi guru tidak hadir tanpa memberikan tugas, sehingga siswa kehilangan waktu belajar pada sesi tersebut.`;
+  if(tugasAda>0) tugasTxt += ` Terdapat ${tugasAda} sesi guru tidak hadir meskipun meninggalkan tugas. Tugas hanya bersifat pengganti dan tidak dapat menggantikan pendampingan, penjelasan, serta umpan balik langsung dari guru, sehingga sesi tersebut tetap dihitung sebagai berkurangnya kesempatan belajar siswa.`;
+  if(tugasTidak>0) tugasTxt += ` Terdapat ${tugasTidak} sesi guru tidak hadir tanpa memberikan tugas, sehingga siswa kehilangan waktu belajar sepenuhnya pada sesi tersebut.`;
 
   if(pctKeluarTepat>=90) bag3='guru juga konsisten mengajar hingga waktu yang seharusnya';
   else if(pctKeluarTepat>=75) bag3='sebagian sesi diakhiri lebih cepat dari jadwal, meski secara umum masih dalam batas wajar';
@@ -3360,7 +3360,7 @@ function buildKesimpulan(pctKehadiran, pctKeluarTepat, belumInput, info){
   let extra = '';
   if(belumInput>0) extra = ` Terdapat ${belumInput} sesi yang belum diinput datanya oleh siswa sehingga belum dapat dievaluasi.`;
 
-  return `Secara keseluruhan, keterlaksanaan pembelajaran pada mata pelajaran ini ${bag1} (${pctT}% sesi terlaksana, dengan kehadiran tatap muka ${pctKehadiran}%).${tugasTxt} Pada saat mengakhiri pelajaran, ${bag3}. Kombinasi keterlaksanaan pembelajaran dan ketepatan waktu keluar ini berdampak langsung pada keberlangsungan proses pembelajaran di kelas.${extra}`;
+  return `Secara keseluruhan, kehadiran guru pada mata pelajaran ini ${bag1} (kehadiran guru ${pctKehadiran}%; sesi guru tidak hadir, baik dengan maupun tanpa tugas, tidak dihitung sebagai sesi terlaksana).${tugasTxt} Pada saat mengakhiri pelajaran, ${bag3}. Kombinasi kehadiran guru dan ketepatan waktu keluar ini berdampak langsung pada keberlangsungan proses pembelajaran di kelas.${extra}`;
 }
 
 function buildPrintHtml(d){
@@ -3420,8 +3420,7 @@ function buildPrintHtml(d){
     <div class="stat-box"><div class="n">${d.totalTugasAda}</div><div class="l">Tidak Hadir, Ada Tugas</div></div>
     <div class="stat-box"><div class="n">${d.totalTugasTidak}</div><div class="l">Tidak Hadir, Tanpa Tugas</div></div>
     <div class="stat-box"><div class="n">${d.totalBelumInput}</div><div class="l">Belum Diinput</div></div>
-    <div class="stat-box"><div class="n">${d.pctTerlaksana}%</div><div class="l">% Pembelajaran Terlaksana</div></div>
-    <div class="stat-box"><div class="n">${d.pctKehadiran}%</div><div class="l">% Kehadiran Tatap Muka</div></div>
+    <div class="stat-box"><div class="n">${d.pctKehadiran}%</div><div class="l">% Kehadiran Guru</div></div>
     <div class="stat-box"><div class="n">${d.pctKeluarTepat}%</div><div class="l">% Tepat Waktu Keluar</div></div>
   </div>
 
@@ -3509,7 +3508,7 @@ function hitungMetrik(rows){
   });
   m.tercatat = m.hadir + m.tidakHadir;
   m.denganTugas = m.tidakHadir - m.tanpaTugas;
-  m.terlaksana = m.hadir + m.denganTugas;
+  m.terlaksana = m.hadir; /* hanya sesi yang dihadiri guru; tidak hadir + tugas tetap negatif */
   const pct = (a,b)=> b>0 ? Math.round((a/b)*100) : null;
   m.pctHadir = pct(m.hadir, m.tercatat);
   m.pctTerlaksana = pct(m.terlaksana, m.tercatat);
@@ -3524,16 +3523,12 @@ function interpretasiList(m, subjek){
   if(m.terjadwal===0) return ['Tidak ada sesi terjadwal pada periode ini.'];
   if(m.tercatat===0) return [`Belum ada data absensi yang terinput untuk ${subjek} pada periode ini, sehingga belum dapat diinterpretasikan.`];
   const out = [];
-  const viaTugas = m.denganTugas>0 ? ', baik melalui tatap muka maupun penugasan' : '';
-  if(m.pctTerlaksana>=90) out.push(`Keterlaksanaan pembelajaran ${subjek} sangat baik (${m.pctTerlaksana}%); hampir seluruh sesi tetap berjalan${viaTugas}.`);
-  else if(m.pctTerlaksana>=75) out.push(`Keterlaksanaan pembelajaran ${subjek} cukup baik (${m.pctTerlaksana}%)${viaTugas ? ' karena sebagian besar sesi tetap berjalan'+viaTugas : ''}, namun masih ada sesi yang kosong tanpa kegiatan belajar.`);
-  else out.push(`Keterlaksanaan pembelajaran ${subjek} perlu perhatian (${m.pctTerlaksana}%) karena cukup banyak sesi yang kosong tanpa kegiatan belajar.`);
+  if(m.pctHadir>=90) out.push(`Kehadiran guru pada ${subjek} sangat baik (${m.pctHadir}%); hampir seluruh sesi berlangsung dengan kehadiran guru.`);
+  else if(m.pctHadir>=75) out.push(`Kehadiran guru pada ${subjek} cukup baik (${m.pctHadir}%), namun masih ada ${m.tidakHadir} sesi tanpa kehadiran guru sehingga kesempatan belajar siswa berkurang.`);
+  else out.push(`Kehadiran guru pada ${subjek} perlu perhatian (${m.pctHadir}%) karena ${m.tidakHadir} sesi berlangsung tanpa kehadiran guru, sehingga kesempatan belajar siswa berkurang secara signifikan.`);
 
-  if(m.denganTugas>0){
-    const semua = m.tanpaTugas===0 ? (m.denganTugas>1 ? 'Pada seluruh sesi (' + m.denganTugas + ' sesi) ketika guru berhalangan hadir' : 'Pada 1 sesi ketika guru berhalangan hadir') : `Pada ${m.denganTugas} sesi ketika guru berhalangan hadir`;
-    out.push(`${semua}, guru tetap memberikan tugas. Hal ini menunjukkan guru tetap menjalankan tanggung jawab mengajarnya sehingga siswa tetap belajar.`);
-  }
-  if(m.tanpaTugas>0) out.push(`Terdapat ${m.tanpaTugas} sesi guru tidak hadir tanpa memberikan tugas, sehingga siswa kehilangan waktu belajar pada sesi tersebut.`);
+  if(m.denganTugas>0) out.push(`Terdapat ${m.denganTugas} sesi guru tidak hadir meskipun meninggalkan tugas. Tugas hanya pengganti dan tidak dapat menggantikan pendampingan langsung guru, sehingga tetap dihitung sebagai berkurangnya kesempatan belajar.`);
+  if(m.tanpaTugas>0) out.push(`Terdapat ${m.tanpaTugas} sesi guru tidak hadir tanpa memberikan tugas, sehingga siswa kehilangan waktu belajar sepenuhnya pada sesi tersebut.`);
   if(m.hadir>0){
     if(m.pctMasukTepat>=90) out.push('Pembelajaran hampir selalu dimulai tepat waktu.');
     else if(m.pctMasukTepat>=75) out.push(`Sebagian sesi dimulai terlambat (${m.terlambat} sesi), masih dalam batas wajar.`);
@@ -3545,7 +3540,7 @@ function interpretasiList(m, subjek){
     else out.push(`Sesi cukup sering diakhiri lebih cepat dari jadwal (${m.keluarCepat} sesi), sehingga durasi efektif pembelajaran berkurang.`);
   }
   if(m.pctCakupan<80) out.push(`Data baru mencakup ${m.pctCakupan}% dari sesi terjadwal (${m.belum} sesi belum diinput), sehingga hasil ini bersifat sementara.`);
-  if(m.pctTerlaksana<75 || (m.pctMasukTepat!==null && m.pctMasukTepat<75)) out.push('Disarankan tindak lanjut berupa koordinasi jadwal dan pembinaan kedisiplinan pembelajaran.');
+  if(m.pctTerlaksana<75 || (m.pctMasukTepat!==null && m.pctMasukTepat<75)) out.push('Disarankan tindak lanjut berupa pembinaan kehadiran dan kedisiplinan guru serta koordinasi jadwal.');
   return out;
 }
 function interpretasiMetrik(m, subjek){ return interpretasiList(m, subjek).join(' '); }
@@ -3591,7 +3586,7 @@ function hitungAnalisis(cfg){
     const berdata = mapel.filter(x=>x.pctTerlaksana!==null);
     if(berdata.length>1){
       const low = berdata.slice().sort((a,b)=>a.pctTerlaksana-b.pctTerlaksana)[0];
-      if(low.pctTerlaksana<90) ringkasan += ` Mata pelajaran dengan keterlaksanaan pembelajaran terendah adalah ${low.nama} (${low.pctTerlaksana}%).`;
+      if(low.pctTerlaksana<90) ringkasan += ` Mata pelajaran dengan kehadiran guru terendah adalah ${low.nama} (${low.pctTerlaksana}%).`;
     }
     return {tingkat:t, total:tot, mapel, ringkasan};
   });
@@ -3876,7 +3871,7 @@ function renderSidebar(){
 function finalisasiMetrik(m){
   m.tercatat = m.hadir + m.tidakHadir;
   m.denganTugas = m.tidakHadir - m.tanpaTugas;
-  m.terlaksana = m.hadir + m.denganTugas;
+  m.terlaksana = m.hadir; /* hanya sesi yang dihadiri guru; tidak hadir + tugas tetap negatif */
   const pct = (a,b)=> b>0 ? Math.round((a/b)*100) : null;
   m.pctHadir = pct(m.hadir, m.tercatat);
   m.pctTerlaksana = pct(m.terlaksana, m.tercatat);
@@ -3932,8 +3927,8 @@ function renderDashboardKehadiran(){
     <p class="hint" style="margin-top:14px;"><b>${esc(A.periode.label)}</b>${A.terpotong?' — dihitung sampai hari ini':''}</p>
     ${total.terjadwal===0 ? `<div class="empty-state" style="margin-top:14px;"><div class="ico">📊</div>Tidak ada sesi terjadwal pada periode ini.</div>` : `
     <div class="stat-grid" style="margin-top:8px;">
-      <div class="stat-card"><div class="num" style="color:${warnaPct(total.pctTerlaksana)};">${fmtPct(total.pctTerlaksana)}</div><div class="lbl">Pembelajaran Terlaksana</div></div>
-      <div class="stat-card"><div class="num" style="color:var(--neutral);">${fmtPct(total.pctHadir)}</div><div class="lbl">Kehadiran Tatap Muka</div></div>
+      <div class="stat-card"><div class="num" style="color:${warnaPct(total.pctHadir)};">${fmtPct(total.pctHadir)}</div><div class="lbl">Kehadiran Guru</div></div>
+      <div class="stat-card"><div class="num" style="color:${total.tidakHadir>0?'var(--danger)':'var(--ok)'};">${total.tidakHadir}</div><div class="lbl">Sesi Guru Tidak Hadir (${total.denganTugas} ada tugas, ${total.tanpaTugas} tanpa tugas)</div></div>
       <div class="stat-card"><div class="num" style="color:${warnaPct(total.pctMasukTepat)};">${fmtPct(total.pctMasukTepat)}</div><div class="lbl">Masuk Tepat Waktu</div></div>
       <div class="stat-card"><div class="num" style="color:${warnaPct(total.pctKeluarTepat)};">${fmtPct(total.pctKeluarTepat)}</div><div class="lbl">Keluar Tepat Waktu</div></div>
       <div class="stat-card"><div class="num" style="color:var(--neutral);">${fmtPct(total.pctCakupan)}</div><div class="lbl">Data Terinput (${total.tercatat}/${total.terjadwal} sesi)</div></div>
@@ -3948,7 +3943,7 @@ function renderDashboardKehadiran(){
     <div class="slot-card" style="margin-top:16px;">
       <h3 style="font-family:'Zilla Slab',serif;margin:0 0 6px;font-size:16px;">Interpretasi Umum</h3>
       <p style="margin:0;font-size:14px;line-height:1.6;">${esc(interpretasiMetrik(total,'seluruh mata pelajaran'))}</p>
-      <p class="hint" style="margin:8px 0 0;">Pembelajaran terlaksana = guru hadir + guru tidak hadir namun memberikan tugas. Acuan: ≥90% sangat baik, 75–89% cukup baik, &lt;75% perlu perhatian.</p>
+      <p class="hint" style="margin:8px 0 0;">Kehadiran guru = sesi yang dihadiri guru dibagi sesi yang sudah diinput. Guru tidak hadir tetap dihitung negatif walaupun memberikan tugas, karena kesempatan belajar siswa bersama guru berkurang. Acuan: ≥90% sangat baik, 75–89% cukup baik, &lt;75% perlu perhatian.</p>
     </div>
 
     <div class="slot-card" style="margin-top:16px;">
@@ -3959,7 +3954,7 @@ function renderDashboardKehadiran(){
     <div class="slot-card" style="margin-top:16px;">
       <h3 style="font-family:'Zilla Slab',serif;margin:0 0 6px;font-size:16px;">Mata Pelajaran yang Perlu Perhatian</h3>
       ${perhatian.length===0 ? `<p style="margin:0;font-size:14px;">Tidak ada mata pelajaran dengan capaian di bawah 75% pada periode ini.</p>` :
-        perhatian.map(x=>`<p style="margin:8px 0;font-size:13.5px;line-height:1.55;"><b>${esc(x.nama)}</b> — pembelajaran terlaksana ${fmtPct(x.pctTerlaksana)}, kehadiran tatap muka ${fmtPct(x.pctHadir)}, masuk tepat ${fmtPct(x.pctMasukTepat)}, keluar tepat ${fmtPct(x.pctKeluarTepat)}.<br>${esc(interpretasiMetrik(x,'mata pelajaran ini'))}</p>`).join('')}
+        perhatian.map(x=>`<p style="margin:8px 0;font-size:13.5px;line-height:1.55;"><b>${esc(x.nama)}</b> — kehadiran guru ${fmtPct(x.pctHadir)} (${x.tidakHadir} sesi tidak hadir), masuk tepat ${fmtPct(x.pctMasukTepat)}, keluar tepat ${fmtPct(x.pctKeluarTepat)}.<br>${esc(interpretasiMetrik(x,'mata pelajaran ini'))}</p>`).join('')}
     </div>
 
     ${A.hasil.map(h=>`
@@ -4027,7 +4022,7 @@ function hitungAnalisisGuru(cfg){
     const berdata = mapel.filter(x=>x.pctTerlaksana!==null);
     if(berdata.length>1){
       const low = berdata.slice().sort((a,b)=>a.pctTerlaksana-b.pctTerlaksana)[0];
-      if(low.pctTerlaksana<90) ringkasan += ` Keterlaksanaan pembelajaran terendah ada pada mata pelajaran ${low.nama} (${low.pctTerlaksana}%).`;
+      if(low.pctTerlaksana<90) ringkasan += ` Kehadiran terendah ada pada mata pelajaran ${low.nama} (${low.pctTerlaksana}%).`;
     }
     return {guru:g, mapel, total, ringkasan};
   });
